@@ -1,5 +1,5 @@
 # TP4 — namespace des pipelines, configuration commune et droit de promouvoir une configuration de l'agent.
-# Remplacer CANDIDAT et IP_VM_OUTILS (sed, partie 3 du TP).
+# Remplacer VOTRE_NOM et IP_VM_OUTILS (sed, partie 3 du TP).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -11,7 +11,7 @@ metadata:
   name: mlops-config
   namespace: mlops
 data:
-  CANDIDAT: CANDIDAT
+  CANDIDAT: VOTRE_NOM
   MLFLOW_TRACKING_URI: http://IP_VM_OUTILS:5000
   OLLAMA_URL: http://172.16.3.60:11434
   PROMETHEUS_URL: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090

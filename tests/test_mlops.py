@@ -1,4 +1,5 @@
 """Pipeline MLOps testé avec un vrai MLflow (base SQLite locale) et le vrai code de l'agent ; cluster, Prometheus et modèle simulés."""
+import pathlib
 import json
 import random
 
@@ -158,3 +159,15 @@ def test_caracteristiques(monkeypatch):
     assert h[0] == {"pod": "a", "t": 1.0, "memoire_ratio": 0.5, "cpu_coeurs": 0.1, "redemarrages_30m": 0.0}
     assert h[1]["memoire_ratio"] == 0.0 and h[1]["cpu_coeurs"] == 0.0
     assert 'namespace="demo"' in caracteristiques.requetes("demo")["cpu_coeurs"]
+
+
+def test_le_sed_de_l_enonce_donne_bien_le_nom_du_candidat():
+    """CANDIDAT: CANDIDAT + sed remplaçait la clé, pas la valeur : les notes partaient dans tp4-anonyme."""
+    import yaml
+    racine = pathlib.Path(__file__).resolve().parent.parent
+    lire = lambda f: list(yaml.safe_load_all((racine / "manifests" / f).read_text().replace("VOTRE_NOM", "candidat20")))  # noqa: E731
+    conf = next(d for d in lire("00-mlops.yaml") if d["kind"] == "ConfigMap")
+    assert conf["data"]["CANDIDAT"] == "candidat20"
+    env = next(d for d in lire("service-anomalies.yaml") if d["kind"] == "Deployment")["spec"]["template"]["spec"]["containers"][0]["env"]
+    assert {"name": "CANDIDAT", "value": "candidat20"} in env
+    assert (racine / "tp/enonce.frag.html").read_text().count("s#VOTRE_NOM#$CANDIDAT#") == 2

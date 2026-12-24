@@ -361,7 +361,7 @@ cat exemples/premier_run.py
 <h2 id="s3"><span class="n">3</span>Préparer le namespace des pipelines</h2>
 <label class="etape"><input type="checkbox"><span>Configuration, droits et secrets</span></label>
 <div class="bloc"><pre><code>export IP_VM_OUTILS=172.16.x.x        # adresse de la VM MLflow / Langfuse (fiche du formateur)
-sed -e "s#CANDIDAT#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" manifests/00-mlops.yaml | kubectl apply -f -
+sed -e "s#VOTRE_NOM#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" manifests/00-mlops.yaml | kubectl apply -f -
 # l'accès au registre (TP1) et à la base des runbooks (TP3), copiés dans mlops
 for s in harbor rag-dsn; do
   kubectl -n agent-ia get secret $s -o yaml | sed 's/namespace: agent-ia/namespace: mlops/' \
@@ -411,6 +411,8 @@ cd ~/TP4-agent-ia-mlops</code></pre></div>
 <p>L'étape <code>evaluer</code> lit votre <code>ConfigurationAgent</code> et reproduit vos réglages : si MCP ou le RAG est éteint dans votre agent, il l'est aussi pendant l'examen.</p>
 
 <label class="etape"><input type="checkbox"><span>Premier lancement, à blanc</span></label>
+<p>Vérifiez d'abord que le pipeline connaît votre nom : c'est lui qui choisit le dossier des notes dans MLflow.</p>
+<div class="bloc"><pre><code>kubectl -n mlops get cm mlops-config -o jsonpath='{.data.CANDIDAT}'; echo      # votre nom, pas une ligne vide</code></pre></div>
 <p>Console, page <b>MLOps</b> : cochez <b>À blanc</b>, puis <b>Lancer l'examen</b>. Aucun modèle n'est appelé : un faux modèle répond. On vérifie seulement que le pipeline, MLflow et la console se parlent. La même chose en ligne de commande :</p>
 <div class="bloc"><pre><code>argo submit -n mlops --from workflowtemplate/evaluation-agent -p a-blanc=oui --watch</code></pre></div>
 
@@ -491,7 +493,7 @@ argo submit -n mlops --from workflowtemplate/evaluation-agent -p promouvoir=oui 
 export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0
 echo "$CANDIDAT | $IP_VM_OUTILS | $IMAGE_MLOPS"          # aucune valeur ne doit être vide
 
-sed -e "s#IMAGE_MLOPS#$IMAGE_MLOPS#" -e "s#CANDIDAT#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" \
+sed -e "s#IMAGE_MLOPS#$IMAGE_MLOPS#" -e "s#VOTRE_NOM#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" \
   manifests/service-anomalies.yaml | kubectl apply -f -
 kubectl -n agent-ia rollout status deploy/anomalies
 kubectl -n agent-ia get deploy,svc,pods -l app=anomalies</code></pre></div>
@@ -582,6 +584,7 @@ et signale tout autre pod au comportement inhabituel.</code></pre></div>
 <tr><td>Étape <code>evaluer</code> : « aucun essai n'a abouti »</td><td>Le modèle ne répond pas : clé absente (Secret <code>llm-cle</code>, partie 3), modèle inconnu du moteur, ou Ollama arrêté. Ce n'est pas compté comme une note</td></tr>
 <tr><td>Étape <code>evaluer</code> : <code>KeyError: 'RAG_DSN'</code></td><td>Le RAG est allumé mais le Secret <code>rag-dsn</code> n'est pas dans <code>mlops</code> (partie 3)</td></tr>
 <tr><td>Page MLOps : « renseignez… votre expérience »</td><td>Page Intégrations, carte MLflow : adresse et expérience <code>tp4-&lt;candidat&gt;</code></td></tr>
+<tr><td>Pipeline terminé, mais « Aucun examen terminé » dans la console</td><td>Le pipeline et la console ne regardent pas la même expérience MLflow. Le nom du pipeline : <code>kubectl -n mlops get cm mlops-config -o jsonpath='{.data.CANDIDAT}'</code>. S'il est vide, les notes sont dans <code>tp4-anonyme</code> : <code>kubectl -n mlops patch configmap mlops-config --type merge -p '{"data":{"CANDIDAT":"&lt;votre nom&gt;"}}'</code>. La carte MLflow de la console doit dire <code>tp4-&lt;votre nom&gt;</code></td></tr>
 <tr><td>Page MLOps : aucune variante</td><td>ConfigMap <code>variantes-prompt</code> absente, ou <code>00-mlops.yaml</code> pas réappliqué (droit de lecture de la console)</td></tr>
 <tr><td>Étapes <code>evaluer</code> ou <code>choisir</code> : 403 sur <code>configurationagents</code></td><td>Role <code>promouvoir-configuration</code> absent (<code>00-mlops.yaml</code>), ou TP1 partie 9 non faite</td></tr>
 <tr><td>« seulement N lignes : laisser tourner Prometheus plus longtemps »</td><td>Trop peu d'historique : réduire <code>-p heures=</code> n'aide pas ; attendre, ou garder les applications de <code>demo</code> en marche</td></tr>
