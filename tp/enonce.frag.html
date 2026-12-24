@@ -308,16 +308,33 @@ kubectl -n agent-ia get secret agent-ia-secrets -o jsonpath='{.data.llm_cle}' | 
 <p>Une variante est un fichier de consignes d'équipe, celles que vous tapez dans la page « Agent et prompt ». Trois sont fournies : <code>base</code> (aucune consigne), <code>doubler-memoire</code>, <code>prudent</code>. Ajoutez la vôtre dans <code>variantes/</code>.</p>
 <div class="bloc"><pre><code>kubectl -n mlops create configmap variantes-prompt --from-file=variantes/ \
   --dry-run=client -o yaml | kubectl apply -f -</code></pre></div>
+<h3 id="s3-image">L'image agent-ia-mlops : à quoi elle sert, où elle va</h3>
+<div class="attention"><b>Ce n'est pas une nouvelle version de votre agent.</b> Votre agent est l'élève, cette image est l'examinateur. Ne la mettez jamais dans <code>deploy/agent-ia</code> : le pod serait <code>1/1 Running</code>, mais la console afficherait « agent injoignable ».</div>
+<table>
+<tr><th>Où va l'image</th><th>Qui la démarre</th><th>Quand elle tourne</th></tr>
+<tr><td>Recettes Argo <code>evaluation-agent</code> et <code>anomalies</code>, namespace <code>mlops</code></td><td><b>Argo</b></td><td>Pendant un pipeline, puis les pods s'arrêtent</td></tr>
+<tr><td>Deployment <code>anomalies</code>, namespace <code>agent-ia</code> (partie 5)</td><td>Vous, une seule fois</td><td>Tout le temps</td></tr>
+</table>
+<p>Il n'y a donc pas de commande pour « déployer l'agent MLOps » : on construit l'image, on donne son nom à Argo, et Argo la démarre à chaque examen.</p>
 <label class="etape"><input type="checkbox"><span>Construire l'image, sur la machine qui a Docker</span></label>
-<div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0
+<div class="bloc"><pre><code>export CANDIDAT=candidat20                       # le vôtre
+export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0
 docker build --platform linux/amd64 -t $IMAGE_MLOPS . && docker push $IMAGE_MLOPS</code></pre></div>
-<div class="note"><b>Cette image ne se déploie pas comme un agent.</b> Votre agent est déjà en service depuis le TP1. <code>agent-ia-mlops</code> sert à deux choses : Argo la démarre dans des pods temporaires pendant un pipeline (étape suivante), et le service d'anomalies l'utilise (partie 5). Pour mettre à jour l'agent lui-même, voyez <a href="#s3-agent">Mettre à jour l'agent</a>.</div>
-<label class="etape"><input type="checkbox"><span>Installer les WorkflowTemplates, sur la machine reliée au cluster</span></label>
-<div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0      # à redéfinir dans ce terminal
+<label class="etape"><input type="checkbox"><span>Donner l'image à Argo : installer les WorkflowTemplates, sur la machine reliée au cluster</span></label>
+<div class="bloc"><pre><code>export CANDIDAT=candidat20                       # à redéfinir dans ce terminal
+export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0
 for f in workflows/*.yaml; do sed "s#IMAGE_MLOPS#$IMAGE_MLOPS#" $f | kubectl apply -f -; done
 argo template list -n mlops                   # evaluation-agent, anomalies
 argo cron list -n mlops                       # anomalies-nuit</code></pre></div>
 <p>L'image contient le code de l'agent (<code>tp1/</code>), les outils du serveur MCP et l'examen (<code>tp2/</code>), et la recherche dans les runbooks (<code>tp3/</code>). Ce sont des <b>copies</b> des dépôts précédents. Quand vous modifiez votre agent, recopiez-le avec <code>./recuperer-agent.sh</code>, puis reconstruisez l'image avec un <b>nouveau tag</b> : sinon vous examinez l'ancien.</p>
+<label class="etape"><input type="checkbox"><span>Vérifier avant de continuer</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia get deploy agent-ia -o jsonpath='{.spec.template.spec.containers[*].image}'; echo
+kubectl -n mlops get pods</code></pre></div>
+<table>
+<tr><th>Ce que vous devez voir</th><th>Sinon</th></tr>
+<tr><td>L'image de l'agent finit par <code>/agent-ia:&lt;version&gt;</code>, <b>sans</b> <code>-mlops</code></td><td><code>kubectl -n agent-ia rollout undo deploy/agent-ia</code></td></tr>
+<tr><td>Aucun pod en cours dans <code>mlops</code> : c'est <b>normal</b>, aucun examen n'est lancé</td><td>–</td></tr>
+</table>
 <h3 id="s3-console">Mettre à jour la console</h3>
 <p>La page <b>MLOps</b> n'est pas dans ce dépôt : elle fait partie de la console du TP1 (dépôt <a href="https://github.com/houcemdevops007/TP1-agent-k8s-incidents" target="_blank" rel="noopener">TP1-agent-k8s-incidents</a>). Elle a évolué depuis que vous l'avez construite. Il faut donc refaire son image, puis dire à Kubernetes d'utiliser la nouvelle.</p>
 <table>
