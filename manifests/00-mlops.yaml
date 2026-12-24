@@ -1,5 +1,5 @@
 # TP4 — namespace des pipelines, configuration commune et droit de promouvoir une configuration de l'agent.
-# Remplacer CANDIDAT et IP_VM_OUTILS (sed, étape 4.2).
+# Remplacer CANDIDAT et IP_VM_OUTILS (sed, partie 3 du TP).
 apiVersion: v1
 kind: Namespace
 metadata:

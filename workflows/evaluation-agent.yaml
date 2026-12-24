@@ -7,7 +7,7 @@ metadata:
   namespace: mlops
 spec:
   serviceAccountName: argo-workflow
-  imagePullSecrets: [{name: harbor}]   # registre privé (secret copié dans mlops, étape 2)
+  imagePullSecrets: [{name: harbor}]   # registre privé (secret copié dans mlops, partie 3 du TP)
   entrypoint: principal
   parallelism: 2                       # Ollama est partagé par toute la classe : pas plus de 2 évaluations à la fois
   ttlStrategy:
@@ -81,7 +81,7 @@ spec:
         env:
           - name: RAG_DSN
             valueFrom: {secretKeyRef: {name: rag-dsn, key: RAG_DSN, optional: true}}
-          - name: LLM_CLE_API                # la clé du moteur de l'agent, s'il en a une (étape 2)
+          - name: LLM_CLE_API                # la clé du moteur de l'agent, s'il en a une (partie 3 du TP)
             valueFrom: {secretKeyRef: {name: llm-cle, key: LLM_CLE_API, optional: true}}
           - {name: BASE_SQLITE, value: /tmp/inutile.db}
         envFrom:

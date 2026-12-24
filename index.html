@@ -78,7 +78,7 @@ details.fichier .contenu{padding:4px 16px 16px}
 </div></header>
 
 <nav class="sommaire" aria-label="Sommaire"><div class="page">
-<a href="https://github.com/houcemdevops007/TP3-agent-ia-Rag" target="_blank" rel="noopener">↖ TP3</a><a href="#s0">0 · MLOps</a><a href="#s1">1 · Argo</a><a href="#s2">2 · Préparer</a><a href="#s3">3 · L'examen</a><a href="#s4">4 · Anomalies</a><a href="#s5">5 · Outil MCP</a><a href="#s6">6 · Kubeflow</a><a href="#s7">7 · Défis</a>
+<a href="https://github.com/houcemdevops007/TP3-agent-ia-Rag" target="_blank" rel="noopener">↖ TP3</a><a href="#s0">0 · MLOps</a><a href="#s1">1 · Argo</a><a href="#s2">2 · MLflow</a><a href="#s3">3 · Préparer</a><a href="#s4">4 · L'examen</a><a href="#s5">5 · Anomalies</a><a href="#s6">6 · Outil MCP</a><a href="#s7">7 · Kubeflow</a><a href="#s8">8 · Défis</a>
 <span class="avancement" id="avancement">0 étape faite</span>
 </div></nav>
 
@@ -103,29 +103,262 @@ details.fichier .contenu{padding:4px 16px 16px}
 <tr><td>TP3</td><td>La recherche dans les runbooks, si le module RAG est allumé, et Langfuse</td></tr>
 </table>
 
-<h2 id="s1"><span class="n">1</span>Installer Argo Workflows</h2>
+<h2 id="s1"><span class="n">1</span>Argo Workflows : comprendre, installer, utiliser</h2>
+<h3>C'est quoi ?</h3>
+<p>Argo Workflows <b>exécute des étapes dans l'ordre, sur Kubernetes</b>. Vous connaissez Jenkins ou GitLab CI : c'est la même idée, avec une différence. Il n'y a pas de serveur qui exécute les étapes : <b>chaque étape est un pod</b>. Kubernetes la place, la surveille et la supprime.</p>
+<table>
+<tr><th>Si vous connaissez Jenkins</th><th>Dans Argo Workflows</th></tr>
+<tr><td>Un Jenkinsfile, rangé quelque part</td><td><b>WorkflowTemplate</b> : la recette, enregistrée dans le cluster</td></tr>
+<tr><td>Un build (n°12)</td><td><b>Workflow</b> : une exécution de la recette (<code>anomalies-h5v9m</code>)</td></tr>
+<tr><td>Un stage</td><td><b>Étape</b> : un pod</td></tr>
+<tr><td>« Build with parameters »</td><td><code>argo submit … -p heures=6</code></td></tr>
+<tr><td>Un job planifié</td><td><b>CronWorkflow</b></td></tr>
+<tr><td>L'agent Jenkins</td><td>N'importe quel nœud du cluster</td></tr>
+</table>
+<div class="attention">Ne confondez pas avec <b>Argo CD</b>. Argo CD garde le cluster identique à Git, en permanence. Argo Workflows lance un travail qui a un début et une fin. Même famille, même logo, deux outils différents.</div>
+<h3>À quoi il sert dans ce TP</h3>
+<p>Deux recettes, déjà écrites pour vous dans <code>workflows/</code> :</p>
+<table>
+<tr><th>Recette</th><th>Ce qu'elle fait</th><th>Partie du TP</th></tr>
+<tr><td><code>evaluation-agent</code></td><td>Fait passer un examen à plusieurs réglages de votre agent, puis les classe</td><td>4</td></tr>
+<tr><td><code>anomalies</code></td><td>Entraîne un petit modèle sur vos métriques, puis le met en service</td><td>5</td></tr>
+</table>
+<h3>Où lancer les commandes</h3>
+<table>
+<tr><th>Commande</th><th>Où</th></tr>
+<tr><td><code>docker build</code>, <code>docker push</code></td><td>La machine qui a Docker (votre poste)</td></tr>
+<tr><td><code>kubectl</code>, <code>helm</code>, <code>argo</code></td><td>La machine reliée au cluster, souvent le nœud maître</td></tr>
+</table>
+<p>Le dépôt doit être présent sur les deux. <b>Redéfinissez les variables</b> (<code>export …</code>) dans chaque terminal : elles disparaissent quand on le ferme.</p>
 <label class="etape"><input type="checkbox"><span>Récupérer le dépôt</span></label>
-<div class="bloc"><pre><code>cd ~ && git clone https://github.com/houcemdevops007/TP4-agent-ia-mlops.git
+<div class="bloc"><pre><code>cd ~ &amp;&amp; git clone https://github.com/houcemdevops007/TP4-agent-ia-mlops.git
 cd ~/TP4-agent-ia-mlops                  # racine du dépôt : les commandes du TP partent d'ici
 export CANDIDAT=prenom-nom               # le même qu'aux TP précédents
-export IP_NOEUD=172.16.x.x               # un nœud de votre cluster</code></pre></div>
-<label class="etape"><input type="checkbox"><span>Installer le chart Helm</span></label>
+export IP_NOEUD=172.16.x.x               # un nœud de votre cluster
+export IP_VM_OUTILS=172.16.x.x           # la VM MLflow / Langfuse</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Vérifier le processeur des nœuds</span></label>
+<p>Sur <b>chaque nœud</b> du cluster :</p>
+<div class="bloc"><pre><code>grep -owE 'sse4_1|sse4_2|ssse3|popcnt' /proc/cpuinfo | sort -u      # les quatre doivent apparaître</code></pre></div>
+<p>S'il en manque, NumPy refusera de démarrer (<code>X86_V2</code>). Dans Proxmox : VM → <b>Hardware</b> → <b>Processors</b> → <b>Type</b> <code>host</code>, puis éteindre et rallumer la VM. Un simple redémarrage ne suffit pas.</p>
+<label class="etape"><input type="checkbox"><span>Installer Argo Workflows avec Helm</span></label>
 <div class="bloc"><pre><code>kubectl create namespace mlops
-helm repo add argo https://argoproj.github.io/argo-helm && helm repo update
+helm repo add argo https://argoproj.github.io/argo-helm &amp;&amp; helm repo update
 helm upgrade --install argo-workflows argo/argo-workflows -n argo --create-namespace \
   -f manifests/argo-values.yaml
 kubectl -n argo rollout status deploy/argo-workflows-workflow-controller
 kubectl -n argo rollout status deploy/argo-workflows-server
 echo "Interface Argo : http://$IP_NOEUD:30746"</code></pre></div>
-<p>Les valeurs (<code>argo-values.yaml</code>) disent au contrôleur d'exécuter les workflows du namespace <code>mlops</code>, créent le ServiceAccount <code>argo-workflow</code> avec les droits de l'exécuteur, et ouvrent l'interface sans connexion (lab uniquement).</p>
-<label class="etape"><input type="checkbox"><span>Installer la CLI argo et lancer un premier workflow</span></label>
-<div class="bloc"><pre><code>curl -sLO https://github.com/argoproj/argo-workflows/releases/download/v4.1.7/argo-linux-amd64.gz
-gunzip argo-linux-amd64.gz && chmod +x argo-linux-amd64 && sudo mv argo-linux-amd64 /usr/local/bin/argo
-argo version
-argo submit -n mlops --serviceaccount argo-workflow --watch \
-  https://raw.githubusercontent.com/argoproj/argo-workflows/main/examples/hello-world.yaml</code></pre></div>
+<table>
+<tr><th>Ce qui est installé</th><th>Rôle</th></tr>
+<tr><td><code>workflow-controller</code></td><td>Le chef : il lit les Workflows et crée les pods, étape par étape</td></tr>
+<tr><td><code>server</code></td><td>L'interface web et l'API</td></tr>
+<tr><td>Compte <code>argo-workflow</code></td><td>Le compte des étapes, avec peu de droits</td></tr>
+</table>
+<p>L'interface est ouverte sans connexion : c'est un lab. En production, on branche une authentification.</p>
+<label class="etape"><input type="checkbox"><span>Installer la commande argo</span></label>
+<div class="bloc"><pre><code>curl -sLO https://github.com/argoproj/argo-workflows/releases/download/v4.1.8/argo-linux-amd64.gz
+gunzip argo-linux-amd64.gz &amp;&amp; chmod +x argo-linux-amd64 &amp;&amp; sudo mv argo-linux-amd64 /usr/local/bin/argo
+argo version</code></pre></div>
+<h3>Votre premier pipeline</h3>
+<label class="etape"><input type="checkbox"><span>Lire le fichier, puis le lancer</span></label>
+<div class="bloc"><pre><code>cat exemples/premier-workflow.yaml
+argo submit -n mlops exemples/premier-workflow.yaml --watch</code></pre></div>
+<p>Il prépare, lance <b>deux tests en même temps</b>, puis conclut.</p>
+<table>
+<tr><th>Mot dans le fichier</th><th>Ce qu'il veut dire</th></tr>
+<tr><td><code>entrypoint</code></td><td>Le template par lequel on commence</td></tr>
+<tr><td><code>templates</code></td><td>Les modèles d'étape. Le même peut servir plusieurs fois</td></tr>
+<tr><td><code>steps</code></td><td>La suite. Une ligne <code>- -</code> : on attend l'étape d'avant. Une ligne <code>-</code> seule : en même temps que la précédente</td></tr>
+<tr><td><code>parameters</code></td><td>Les valeurs qu'on change au lancement, lues avec <code>{{…}}</code></td></tr>
+</table>
+<label class="etape"><input type="checkbox"><span>Le faire échouer, exprès</span></label>
+<div class="bloc"><pre><code>argo submit -n mlops exemples/premier-workflow.yaml -p casser=oui --watch
+argo logs -n mlops @latest          # @latest : le dernier lancé</code></pre></div>
+<p><code>test-b</code> échoue, donc <code>conclure</code> ne démarre pas. C'est tout l'intérêt : une étape ratée arrête la suite.</p>
+<h3>Visite de l'interface</h3>
+<p>Les captures ci-dessous montrent les pipelines de ce TP. Les noms et les durées sont des exemples.</p>
+<p><b>La liste des exécutions</b> : <code>http://IP_NOEUD:30746</code>, namespace <code>mlops</code>.</p>
+<figure class="schema"><a href="assets/argo-1-liste.png" target="_blank" rel="noopener"><img src="assets/argo-1-liste.png" alt="Interface Argo : liste des workflows du namespace mlops, quatre réussis et un en échec" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td><b>Workflows</b> : ce qui a tourné. C'est la page où vous serez le plus souvent</td></tr>
+<tr><td>2</td><td><b>Workflow Templates</b> : les recettes disponibles</td></tr>
+<tr><td>3</td><td><b>Cron Workflows</b> : les recettes planifiées</td></tr>
+<tr><td>4</td><td>Lancer un workflow depuis l'interface</td></tr>
+<tr><td>5</td><td>Vert : réussi. Cliquez sur la ligne pour l'ouvrir</td></tr>
+<tr><td>6</td><td>Rouge : échoué</td></tr>
+<tr><td>7</td><td><b>Progress</b> <code>6/6</code> : six étapes finies sur six</td></tr>
+</table>
+<p><b>Lancer une recette</b> : Workflow Templates → <code>anomalies</code> → <b>Submit</b>.</p>
+<figure class="schema"><a href="assets/argo-2-lancer.png" target="_blank" rel="noopener"><img src="assets/argo-2-lancer.png" alt="Formulaire de lancement du WorkflowTemplate anomalies avec ses paramètres" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>Le point de départ : ne pas changer</td></tr>
+<tr><td>2</td><td><code>heures</code> : combien d'heures de métriques utiliser</td></tr>
+<tr><td>3</td><td><code>contamination</code> : la part de points supposés anormaux (0,05 = 5 %)</td></tr>
+<tr><td>4</td><td><b>Submit</b> : lancer. C'est la même chose que <code>argo submit --from workflowtemplate/anomalies -p heures=6</code></td></tr>
+</table>
+<p><b>Le graphe d'une exécution</b> : ici, l'examen de l'agent.</p>
+<figure class="schema"><a href="assets/argo-3-graphe.png" target="_blank" rel="noopener"><img src="assets/argo-3-graphe.png" alt="Graphe du workflow evaluation-agent : matrice, quatre évaluations en parallèle, choisir" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>Le workflow entier</td></tr>
+<tr><td>2</td><td><code>matrice</code> : prépare la liste des réglages à examiner</td></tr>
+<tr><td>3</td><td><code>evaluer</code> : une étape par réglage, en parallèle. La ligne du dessous est le premier essai de chacune : <code>(0)</code></td></tr>
+<tr><td>4</td><td><code>choisir</code> : attend toutes les autres, puis classe</td></tr>
+<tr><td>5</td><td>Argo cache des étapes quand il y en a beaucoup (« 2 hidden nodes ») : ce bouton les montre toutes</td></tr>
+<tr><td>6</td><td><b>Logs</b> : ce que les étapes ont écrit</td></tr>
+<tr><td>7</td><td>Changer de vue : graphe ou ligne de temps</td></tr>
+</table>
+<p><b>Une étape ouverte</b> : cliquez sur un rond vert.</p>
+<figure class="schema"><a href="assets/argo-4-etape.png" target="_blank" rel="noopener"><img src="assets/argo-4-etape.png" alt="Détail d'une étape evaluer : onglets Summary, Containers, Inputs/Outputs, paramètres reçus et résultat" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>L'étape choisie, entourée</td></tr>
+<tr><td>2</td><td><b>Summary</b> : état, durée, nom du pod, nœud</td></tr>
+<tr><td>3</td><td><b>Containers</b> : l'image, la commande, et les logs de cette étape</td></tr>
+<tr><td>4</td><td><b>Inputs/Outputs</b> : ce qui entre et ce qui sort</td></tr>
+<tr><td>5</td><td>Reçu : <code>variante = prudent</code></td></tr>
+<tr><td>6</td><td>Produit : le résultat, avec la note. Il est aussi envoyé à MLflow</td></tr>
+</table>
+<p><b>La ligne de temps</b> montre ce qui tourne en même temps.</p>
+<figure class="schema"><a href="assets/argo-5-temps.png" target="_blank" rel="noopener"><img src="assets/argo-5-temps.png" alt="Ligne de temps du workflow : les évaluations avancent deux par deux" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>Le bouton de cette vue</td></tr>
+<tr><td>2</td><td>Les heures de début et de fin</td></tr>
+<tr><td>3</td><td>Deux barres à la fois, jamais plus : c'est <code>parallelism: 2</code>, pour ne pas saturer Ollama</td></tr>
+<tr><td>4</td><td><code>choisir</code> ne commence que quand tout est fini</td></tr>
+</table>
+<p><b>Une exécution en échec</b> : la lecture se fait toujours dans cet ordre.</p>
+<figure class="schema"><a href="assets/argo-6-echec.png" target="_blank" rel="noopener"><img src="assets/argo-6-echec.png" alt="Workflow anomalies en échec : l'étape entrainer est rouge, recharger n'a pas démarré" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>Le workflow est rouge parce qu'une étape l'est</td></tr>
+<tr><td>2</td><td><b>La première étape rouge</b> : c'est elle qu'il faut ouvrir. <code>recharger</code>, en gris, n'a pas démarré</td></tr>
+<tr><td>3</td><td><b>Phase</b> <code>Failed</code> : le programme a fini en erreur. <code>Pending</code> ou <code>Error</code> : le pod n'a pas pu tourner normalement (image, droits, place)</td></tr>
+<tr><td>4</td><td><b>Message</b> <code>exit code 1</code> : c'est un effet, pas la cause. La cause est dans les logs</td></tr>
+<tr><td>5</td><td><b>Retry</b> : reprendre à l'étape ratée. <b>Resubmit</b> : tout recommencer</td></tr>
+<tr><td>6</td><td><b>Logs</b> : cherchez la dernière ligne écrite par le programme</td></tr>
+</table>
+<p><b>La planification</b> :</p>
+<figure class="schema"><a href="assets/argo-7-cron.png" target="_blank" rel="noopener"><img src="assets/argo-7-cron.png" alt="Page Cron Workflows : anomalies-nuit, chaque nuit à 2 h 30, heure de Paris" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>La page des recettes planifiées</td></tr>
+<tr><td>2</td><td><code>30 2 * * *</code> : chaque jour à 2 h 30, heure de Paris</td></tr>
+<tr><td>3</td><td>Le prochain départ. On peut suspendre la planification sans la supprimer</td></tr>
+</table>
+<h3>Les commandes à retenir</h3>
+<table>
+<tr><th>Je veux…</th><th>Commande</th></tr>
+<tr><td>Voir les exécutions</td><td><code>argo list -n mlops</code></td></tr>
+<tr><td>Voir une exécution, étape par étape</td><td><code>argo get -n mlops @latest</code></td></tr>
+<tr><td>Lire les logs</td><td><code>argo logs -n mlops @latest</code></td></tr>
+<tr><td>Suivre en direct</td><td><code>argo watch -n mlops @latest</code></td></tr>
+<tr><td>Voir les recettes</td><td><code>argo template list -n mlops</code></td></tr>
+<tr><td>Arrêter</td><td><code>argo stop -n mlops NOM</code></td></tr>
+<tr><td>Reprendre après un échec</td><td><code>argo retry -n mlops NOM</code></td></tr>
+</table>
+<div class="question"><b>Question.</b> Un Workflow est resté dans la liste, mais ses logs ont disparu. Pourquoi ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Les logs sont ceux des pods. Quand Argo ou Kubernetes supprime le pod, ils partent avec lui. Pour les garder, on branche un stockage d'artefacts ou un outil de logs. Dans ce TP, le résultat important est ailleurs : dans MLflow.</p></details>
+<h2 id="s2"><span class="n">2</span>MLflow : comprendre et utiliser</h2>
+<h3>C'est quoi ?</h3>
+<p>MLflow est <b>un cahier de laboratoire partagé</b>. À chaque essai, vos programmes y écrivent trois choses : ce que vous avez choisi, ce que vous avez obtenu, et les fichiers produits. Ensuite, vous comparez.</p>
+<p>Sans lui, on finit avec « <code>resultats-final-v3-bon.txt</code> » et personne ne sait quel réglage a donné quelle note.</p>
+<table>
+<tr><th>Mot</th><th>Ce que c'est</th><th>Exemple dans ce TP</th></tr>
+<tr><td><b>Experiment</b></td><td>Un dossier d'essais</td><td><code>tp4-prenom-nom</code></td></tr>
+<tr><td><b>Run</b></td><td>Un essai</td><td>L'examen de la variante <code>prudent</code></td></tr>
+<tr><td><b>Parameter</b></td><td>Ce que <b>vous choisissez</b> avant</td><td><code>variante = prudent</code>, <code>temperature = 0.1</code></td></tr>
+<tr><td><b>Metric</b></td><td>Ce que vous <b>mesurez</b> après</td><td><code>note = 83.3</code>, <code>duree_moyenne_s = 38.8</code></td></tr>
+<tr><td><b>Tag</b></td><td>Une étiquette pour retrouver ou décider</td><td><code>workflow</code>, <code>verdict</code></td></tr>
+<tr><td><b>Artifact</b></td><td>Un fichier joint</td><td><code>essais.json</code>, toutes les réponses</td></tr>
+<tr><td><b>Registered model</b></td><td>Un modèle rangé, avec des versions</td><td><code>anomalies-prenom-nom</code>, versions 1 et 2</td></tr>
+<tr><td><b>Alias</b></td><td>Un nom qui pointe sur une version</td><td><code>champion</code> : la version en service</td></tr>
+</table>
+<h3>Qui fait quoi, entre Argo et MLflow ?</h3>
+<table>
+<tr><th></th><th>Argo Workflows</th><th>MLflow</th></tr>
+<tr><td>Question</td><td>« Est-ce que les étapes ont tourné ? »</td><td>« Quel réglage est le meilleur ? »</td></tr>
+<tr><td>Contient</td><td>Des étapes, des durées, des logs</td><td>Des notes, des réglages, des modèles</td></tr>
+<tr><td>Durée de vie</td><td>Un jour dans ce TP, puis effacé</td><td>On garde tout</td></tr>
+</table>
+<p><b>Argo exécute, MLflow se souvient.</b> MLflow ne lance rien : si une page est vide, c'est qu'aucun programme n'y a encore écrit.</p>
+<label class="etape"><input type="checkbox"><span>Vérifier que MLflow répond</span></label>
+<div class="bloc"><pre><code>curl -s http://$IP_VM_OUTILS:5000/health; echo          # OK</code></pre></div>
+<p>Il est installé sur la VM outils (TP0). Il n'y a rien à installer dans le cluster.</p>
+<label class="etape"><input type="checkbox"><span>Écrire vos trois premiers runs, à la main</span></label>
+<div class="bloc"><pre><code>python3 -m venv ~/essai-mlflow &amp;&amp; ~/essai-mlflow/bin/pip install -q mlflow-skinny==3.18.2
+cat exemples/premier_run.py
+~/essai-mlflow/bin/python exemples/premier_run.py http://$IP_VM_OUTILS:5000 $CANDIDAT</code></pre></div>
+<p>Le programme invente trois essais. Lisez ses 20 lignes : <code>log_param</code>, <code>log_metric</code> et <code>log_text</code> sont les seules fonctions utiles au quotidien. Le pipeline du TP utilise les mêmes.</p>
+<h3>Visite de l'interface</h3>
+<p>Ouvrez <code>http://IP_VM_OUTILS:5000</code>. Les notes de ces captures sont des données d'exemple.</p>
+<p><b>Les expériences</b></p>
+<figure class="schema"><a href="assets/mlflow-1-experiences.png" target="_blank" rel="noopener"><img src="assets/mlflow-1-experiences.png" alt="MLflow, page Experiments en mode Model training" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td><b>Cliquez d'abord sur « Model training ».</b> MLflow s'ouvre sur « GenAI », qui affiche une page presque vide (« Send your first trace ») : vos runs sont dans l'autre mode</td></tr>
+<tr><td>2</td><td><b>Experiments</b> : les dossiers d'essais</td></tr>
+<tr><td>3</td><td><b>Model registry</b> : les modèles rangés</td></tr>
+<tr><td>4</td><td><code>tp4-…</code> : les examens de l'agent (partie 4)</td></tr>
+<tr><td>5</td><td><code>tp4-…-anomalies</code> : les entraînements (partie 5)</td></tr>
+</table>
+<p>MLflow est partagé par toute la classe : n'ouvrez que les expériences à votre nom.</p>
+<p><b>Les runs d'une expérience</b> : une ligne par essai.</p>
+<figure class="schema"><a href="assets/mlflow-2-runs.png" target="_blank" rel="noopener"><img src="assets/mlflow-2-runs.png" alt="MLflow, liste des runs avec la note, le modèle, la variante et le verdict en colonnes" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>Toujours en mode « Model training »</td></tr>
+<tr><td>2</td><td><b>Columns</b> : au départ, les notes ne sont pas affichées. Cochez <code>note</code>, <code>actions_refusees</code>, <code>duree_moyenne_s</code>, <code>variante</code> et <code>verdict</code></td></tr>
+<tr><td>3</td><td>Cochez deux runs ou plus : le bouton <b>Compare</b> apparaît</td></tr>
+<tr><td>4</td><td><b>Metrics</b> : les résultats. Ici, <code>prudent</code> a la meilleure note</td></tr>
+<tr><td>5</td><td><b>Parameters</b> : les réglages. C'est ce qui a changé entre deux lignes</td></tr>
+<tr><td>6</td><td><b>Tags</b> : <code>verdict</code>, écrit par l'étape <code>choisir</code>. « possible » veut dire : peut être mis en service</td></tr>
+<tr><td>7</td><td>Filtrer, par exemple <code>metrics.note &gt; 80</code> ou <code>tags.workflow = "evaluation-agent-7kx2p"</code></td></tr>
+</table>
+<p><b>Un run ouvert</b> : cliquez sur son nom.</p>
+<figure class="schema"><a href="assets/mlflow-3-run.png" target="_blank" rel="noopener"><img src="assets/mlflow-3-run.png" alt="MLflow, détail du run prudent : métriques, état, étiquettes" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>Les 17 mesures de cet examen</td></tr>
+<tr><td>2</td><td><code>note</code> : 83,3, soit 10 pannes réussies sur 12. Plus bas, <code>panne_variable</code> vaut 0 : celle-ci est ratée</td></tr>
+<tr><td>3</td><td><b>Finished</b> : l'examen est allé au bout. <b>Failed</b> : la note n'existe pas ou n'est pas complète</td></tr>
+<tr><td>4</td><td>Les étiquettes : <code>workflow</code> donne le nom de l'exécution dans Argo</td></tr>
+<tr><td>5</td><td><b>Artifacts</b> : les fichiers</td></tr>
+</table>
+<p><b>Les fichiers du run</b> : c'est là qu'on comprend une mauvaise note.</p>
+<figure class="schema"><a href="assets/mlflow-4-fichiers.png" target="_blank" rel="noopener"><img src="assets/mlflow-4-fichiers.png" alt="MLflow, onglet Artifacts : consignes.txt et essais.json" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td><code>consignes.txt</code> : le texte exact donné à l'agent</td></tr>
+<tr><td>2</td><td><code>essais.json</code> : une entrée par panne. Cherchez <code>"reussi": false</code></td></tr>
+<tr><td>3</td><td>Télécharger le fichier</td></tr>
+</table>
+<p><b>Comparer</b> : cochez les runs, puis <b>Compare</b>.</p>
+<figure class="schema"><a href="assets/mlflow-5-comparer.png" target="_blank" rel="noopener"><img src="assets/mlflow-5-comparer.png" alt="MLflow, comparaison de quatre runs : un trait par run, de la variante à la note" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>Le réglage à étudier : <code>variante</code></td></tr>
+<tr><td>2</td><td>Le résultat à regarder : <code>note</code></td></tr>
+<tr><td>3</td><td>Un trait par run : à gauche le réglage, à droite la note obtenue</td></tr>
+<tr><td>4</td><td>Dessous, tout est côte à côte. <b>Show diff only</b> ne garde que les différences</td></tr>
+</table>
+<p><b>Le registre de modèles</b> : Model registry → <code>anomalies-…</code>. Il se remplit à la partie 5.</p>
+<figure class="schema"><a href="assets/mlflow-6-modele.png" target="_blank" rel="noopener"><img src="assets/mlflow-6-modele.png" alt="MLflow, modèle anomalies avec deux versions ; l'alias champion est sur la version 2" loading="lazy"></a></figure>
+<table>
+<tr><th>N°</th><th>À regarder</th></tr>
+<tr><td>1</td><td>Le registre : seulement les modèles entraînés, pas les examens</td></tr>
+<tr><td>2</td><td>Une version par entraînement. Les anciennes restent</td></tr>
+<tr><td>3</td><td><code>@champion</code> : la version servie. Déplacer cet alias sur la version 1, c'est <b>revenir en arrière</b></td></tr>
+</table>
+<div class="question"><b>Question.</b> Le service demande le modèle <code>anomalies-prenom-nom@champion</code>, et non « version 2 ». Pourquoi ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Pour ne rien redéployer. À chaque entraînement, seul l'alias bouge. Le service recharge « champion » et obtient la nouvelle version, sans changer sa configuration. C'est la même idée qu'une étiquette sur une image, mais qu'on déplace volontairement.</p></details>
+<div class="question"><b>Question.</b> Pourquoi enregistrer aussi les essais ratés ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Pour ne pas les refaire. Dans trois mois, vous saurez que doubler la mémoire donnait des actions refusées, et avec quelle version de l'examen.</p></details>
 
-<h2 id="s2"><span class="n">2</span>Préparer le namespace des pipelines</h2>
+<h2 id="s3"><span class="n">3</span>Préparer le namespace des pipelines</h2>
 <label class="etape"><input type="checkbox"><span>Configuration, droits et secrets</span></label>
 <div class="bloc"><pre><code>export IP_VM_OUTILS=172.16.x.x        # adresse de la VM MLflow / Langfuse (fiche du formateur)
 sed -e "s#CANDIDAT#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" manifests/00-mlops.yaml | kubectl apply -f -
@@ -146,9 +379,11 @@ kubectl -n agent-ia get secret agent-ia-secrets -o jsonpath='{.data.llm_cle}' | 
 <p>Une variante est un fichier de consignes d'équipe, celles que vous tapez dans la page « Agent et prompt ». Trois sont fournies : <code>base</code> (aucune consigne), <code>doubler-memoire</code>, <code>prudent</code>. Ajoutez la vôtre dans <code>variantes/</code>.</p>
 <div class="bloc"><pre><code>kubectl -n mlops create configmap variantes-prompt --from-file=variantes/ \
   --dry-run=client -o yaml | kubectl apply -f -</code></pre></div>
-<label class="etape"><input type="checkbox"><span>Construire l'image et installer les WorkflowTemplates</span></label>
+<label class="etape"><input type="checkbox"><span>Construire l'image, sur la machine qui a Docker</span></label>
 <div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0
-docker build --platform linux/amd64 -t $IMAGE_MLOPS . && docker push $IMAGE_MLOPS
+docker build --platform linux/amd64 -t $IMAGE_MLOPS . && docker push $IMAGE_MLOPS</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Installer les WorkflowTemplates, sur la machine reliée au cluster</span></label>
+<div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0      # à redéfinir dans ce terminal
 for f in workflows/*.yaml; do sed "s#IMAGE_MLOPS#$IMAGE_MLOPS#" $f | kubectl apply -f -; done
 argo template list -n mlops                   # evaluation-agent, anomalies
 argo cron list -n mlops                       # anomalies-nuit</code></pre></div>
@@ -162,7 +397,7 @@ kubectl -n agent-ia set image deploy/agent-ia-console console=$IMAGE_CONSOLE ope
 cd ~/TP4-agent-ia-mlops</code></pre></div>
 <p>Puis page <b>Intégrations</b>, carte <b>MLflow</b> : l'adresse <code>http://IP_VM_OUTILS:5000</code> et votre expérience <code>tp4-&lt;candidat&gt;</code>. La carte Argo a déjà la bonne adresse.</p>
 
-<h2 id="s3"><span class="n">3</span>Pipeline LLMOps : l'examen de l'agent</h2>
+<h2 id="s4"><span class="n">4</span>Pipeline LLMOps : l'examen de l'agent</h2>
 <label class="etape"><input type="checkbox"><span>Lire le WorkflowTemplate</span></label>
 <p>Dans <code>workflows/evaluation-agent.yaml</code>, repérez :</p>
 <table>
@@ -188,7 +423,7 @@ cd ~/TP4-agent-ia-mlops</code></pre></div>
 
 <label class="etape"><input type="checkbox"><span>Comprendre un échec : MLflow, puis Langfuse</span></label>
 <ol>
-<li><b>MLflow</b> (lien dans la page) : sélectionnez les runs du workflow → <b>Compare</b>. Paramètres (modèle, variante, RAG) face aux métriques (<code>note</code>, <code>actions_refusees</code>, <code>tokens</code>, une métrique <code>panne_*</code> par panne). L'artefact <code>essais.json</code> contient chaque réponse.</li>
+<li><b>MLflow</b> (lien dans la page) : mode <b>Model training</b>, expérience <code>tp4-…</code>, cochez les runs du workflow → <b>Compare</b> (visite guidée : partie 2). Paramètres (modèle, variante, RAG) face aux métriques (<code>note</code>, <code>actions_refusees</code>, <code>tokens</code>, une métrique <code>panne_*</code> par panne). L'artefact <code>essais.json</code> contient chaque réponse.</li>
 <li><b>Langfuse</b> → <b>Tracing</b> : filtrez <b>User ID</b> = votre identifiant et <b>Session</b> = le nom du workflow. Ouvrez <code>examen-memoire</code> : vous voyez chaque appel au modèle pendant l'enquête et chaque outil utilisé, puis le diagnostic obtenu.</li>
 </ol>
 <div class="question"><b>Question.</b> Une variante gagne deux pannes et en perd deux. La note ne bouge pas. Que ratez-vous si vous ne regardez que la note ?</div>
@@ -212,7 +447,7 @@ argo submit -n mlops --from workflowtemplate/evaluation-agent -p promouvoir=oui 
 <div class="note"><b>Limites du lab.</b> MLflow et l'API d'Argo n'ont pas de connexion ici : n'importe qui sur le réseau peut écrire une note ou lancer un pipeline. En production, les deux demandent une authentification.</div>
 <div class="note"><b>Variante GitOps.</b> Plutôt que de modifier la ressource directement, la mise en service pourrait ouvrir une merge request qui change <code>06-configuration-agent.yaml</code> (dépôt du TP1) dans Git ; Argo CD appliquerait après revue.</div>
 
-<h2 id="s4"><span class="n">4</span>Pipeline ML classique : détecter les pods anormaux</h2>
+<h2 id="s5"><span class="n">5</span>Pipeline ML classique : détecter les pods anormaux</h2>
 <p>Un modèle de langage n'est pas toujours le bon outil. Pour repérer des pods au comportement inhabituel, un petit modèle statistique entraîné sur vos métriques est plus rapide, moins cher et plus fiable. <b>Isolation Forest</b> apprend sans étiquettes à quoi ressemble l'état habituel : un point qu'il suffit de quelques coupes aléatoires pour isoler est atypique.</p>
 <table>
 <tr><th>Caractéristique</th><th>Requête PromQL (par pod)</th></tr>
@@ -221,32 +456,68 @@ argo submit -n mlops --from workflowtemplate/evaluation-agent -p promouvoir=oui 
 <tr><td><code>redemarrages_30m</code></td><td>redémarrages sur les 30 dernières minutes</td></tr>
 </table>
 <p>Le même fichier <code>mlops/caracteristiques.py</code> sert à l'entraînement et au service : le modèle voit en production exactement ce qu'il a vu à l'entraînement.</p>
-<label class="etape"><input type="checkbox"><span>Déployer le service (il démarre sans modèle)</span></label>
-<div class="bloc"><pre><code>sed -e "s#IMAGE_MLOPS#$IMAGE_MLOPS#" -e "s#CANDIDAT#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" \
+<h3>Vue d'ensemble</h3>
+<p>Trois morceaux, à installer dans cet ordre :</p>
+<table>
+<tr><th>Ordre</th><th>Quoi</th><th>Où il tourne</th></tr>
+<tr><td>1</td><td><b>Le service</b> <code>anomalies</code> : il répond « ce pod est-il normal ? ». Au départ, il n'a pas de modèle</td><td>Deployment dans <code>agent-ia</code></td></tr>
+<tr><td>2</td><td><b>L'entraînement</b> : la recette Argo <code>anomalies</code> lit les métriques, crée le modèle et le range dans MLflow</td><td>Pods dans <code>mlops</code></td></tr>
+<tr><td>3</td><td><b>Le rechargement</b> : la dernière étape dit au service de prendre le nouveau modèle</td><td>La même recette</td></tr>
+</table>
+<label class="etape"><input type="checkbox"><span>5.1 Déployer le service d'anomalies</span></label>
+<p>Il utilise l'image construite à la partie 3. Sur la machine reliée au cluster, à la racine du dépôt :</p>
+<div class="bloc"><pre><code>export CANDIDAT=prenom-nom IP_VM_OUTILS=172.16.x.x
+export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0
+echo "$CANDIDAT | $IP_VM_OUTILS | $IMAGE_MLOPS"          # aucune valeur ne doit être vide
+
+sed -e "s#IMAGE_MLOPS#$IMAGE_MLOPS#" -e "s#CANDIDAT#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" \
   manifests/service-anomalies.yaml | kubectl apply -f -
 kubectl -n agent-ia rollout status deploy/anomalies
-kubectl -n agent-ia port-forward svc/anomalies 8090:8080 &amp;
-curl -s localhost:8090/sante; echo                         # version null : aucun champion
-curl -s "localhost:8090/score?namespace=demo"; echo        # 503 : lancer le workflow anomalies</code></pre></div>
-<label class="etape"><input type="checkbox"><span>Entraîner, enregistrer, servir</span></label>
-<div class="bloc"><pre><code>argo submit -n mlops --from workflowtemplate/anomalies -p heures=6 --watch
-curl -s localhost:8090/sante; echo                         # version 1
+kubectl -n agent-ia get deploy,svc,pods -l app=anomalies</code></pre></div>
+<p>Résultat attendu : <code>deployment "anomalies" successfully rolled out</code>, et un pod <code>1/1 Running</code>.</p>
+<table>
+<tr><th>Le pod affiche</th><th>Cause</th><th>Solution</th></tr>
+<tr><td><code>ImagePullBackOff</code></td><td>L'image n'a pas été poussée avec ce tag</td><td>Refaire <code>docker build</code> et <code>docker push</code> (partie 3)</td></tr>
+<tr><td><code>CrashLoopBackOff</code>, logs : <code>X86_V2</code></td><td>Processeur virtuel trop ancien</td><td>Type <code>host</code> dans Proxmox (partie 1), puis <code>kubectl -n agent-ia delete pod -l app=anomalies</code></td></tr>
+<tr><td><code>CrashLoopBackOff</code>, autre message</td><td>Erreur du programme</td><td><code>kubectl -n agent-ia logs deploy/anomalies</code></td></tr>
+</table>
+<label class="etape"><input type="checkbox"><span>5.2 Vérifier le service, sans modèle</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia port-forward svc/anomalies 8090:8080 &gt;/dev/null &amp;
+sleep 2
+curl -s localhost:8090/sante; echo                         # "ok": true, "version": null
+curl -s -o /dev/null -w "%{http_code}\n" "localhost:8090/score?namespace=demo"      # 503</code></pre></div>
+<p><b>Le <code>503</code> est normal</b> : le service tourne, mais il n'a pas encore de modèle. Dans la console, page <b>Intégrations</b>, la carte « Service d'anomalies » est « connecté », et <b>Score des pods</b> affiche cette même erreur 503.</p>
+<div class="note">La carte dit « Name or service not known » ? Vous regardez la console d'un <b>autre cluster</b> : un nom en <code>.svc</code> n'existe que dans le sien. Ouvrez <code>http://IP_NOEUD:30881</code> avec l'IP de ce cluster.</div>
+<label class="etape"><input type="checkbox"><span>5.3 Préparer des données</span></label>
+<p>Le modèle apprend sur vos métriques : il lui faut au moins 30 mesures, soit quelques pods de <code>demo</code> qui tournent depuis une demi-heure ou plus (une mesure par pod toutes les 5 minutes).</p>
+<div class="bloc"><pre><code>kubectl -n demo get pods</code></pre></div>
+<label class="etape"><input type="checkbox"><span>5.4 Entraîner le modèle</span></label>
+<div class="bloc"><pre><code>argo submit -n mlops --from workflowtemplate/anomalies -p heures=6 --watch</code></pre></div>
+<p>Deux étapes doivent passer au vert : <code>entrainer</code>, puis <code>recharger</code>. Suivez-les aussi dans l'interface Argo. En cas d'échec :</p>
+<div class="bloc"><pre><code>argo logs -n mlops @latest</code></pre></div>
+<label class="etape"><input type="checkbox"><span>5.5 Vérifier aux trois endroits</span></label>
+<div class="bloc"><pre><code>curl -s localhost:8090/sante; echo                         # "version": 1
 curl -s "localhost:8090/score?namespace=demo" | python3 -m json.tool</code></pre></div>
-<p>Dans MLflow : l'expérience <code>tp4-&lt;candidat&gt;-anomalies</code> contient le run (paramètres, métriques, <code>pods_atypiques.json</code>), et <b>Models</b> → <code>anomalies-&lt;candidat&gt;</code> montre la version 1 avec l'alias <code>champion</code>.</p>
+<table>
+<tr><th>Où</th><th>Ce que vous devez voir</th></tr>
+<tr><td><b>MLflow</b> → Model training → Experiments → <code>tp4-…-anomalies</code></td><td>Un run <code>isolation-forest</code>, avec <code>lignes</code>, <code>pods</code>, <code>part_anomalies</code>, et le fichier <code>pods_atypiques.json</code></td></tr>
+<tr><td><b>MLflow</b> → Model registry → <code>anomalies-…</code></td><td>La version 1, avec l'alias <code>champion</code></td></tr>
+<tr><td><b>Console</b> → Intégrations → <b>Score des pods</b></td><td>Une note par pod : plus elle est haute, plus le pod est inhabituel</td></tr>
+</table>
 <div class="note"><b>Sécurité des modèles.</b> MLflow enregistre le modèle au format skops plutôt qu'avec pickle : un fichier pickle peut exécuter du code à son chargement. Seuls les types déclarés de confiance (<code>skops_trusted_types</code> dans <code>anomalies.py</code>) sont rechargés. Un modèle est un artefact exécutable : il se signe et se vérifie comme une image.</div>
-<label class="etape"><input type="checkbox"><span>Provoquer une anomalie</span></label>
+<label class="etape"><input type="checkbox"><span>5.6 Provoquer une anomalie</span></label>
 <div class="bloc"><pre><code>kubectl -n demo delete deploy traitement-lots --ignore-not-found
 kubectl apply -f manifests/scenarios/02-traitement-lots.yaml
 sleep 300
 curl -s "localhost:8090/score?namespace=demo" | python3 -m json.tool   # traitement-lots en tête, anomalie: true</code></pre></div>
-<label class="etape"><input type="checkbox"><span>Le réentraînement planifié</span></label>
+<label class="etape"><input type="checkbox"><span>5.7 Le réentraînement planifié</span></label>
 <div class="bloc"><pre><code>argo cron list -n mlops
 argo submit -n mlops --from cronwf/anomalies-nuit --watch     # le déclencher tout de suite</code></pre></div>
 <p>Chaque nuit, une nouvelle version est entraînée sur les dernières heures, l'alias <code>champion</code> passe dessus et le service la recharge. Le registre garde toutes les versions : revenir en arrière consiste à remettre l'alias sur une version précédente.</p>
 <div class="question"><b>Question.</b> Le CronWorkflow promeut chaque nouvelle version sans la comparer à la précédente. Quel risque, et comment l'éviter ?</div>
 <details class="reponse"><summary>Réponse</summary><p>Si la nuit a été anormale (une panne longue), le modèle apprend que cet état est normal et ne le signalera plus : c'est la dérive des données. Il faut une étape d'évaluation avant la promotion, comme pour le pipeline LLMOps : un jeu de situations connues (pannes passées) que la nouvelle version doit encore détecter. Sinon l'alias reste sur l'ancienne version. C'est le défi 3.</p></details>
 
-<h2 id="s5"><span class="n">5</span>Le modèle devient un outil de l'agent</h2>
+<h2 id="s6"><span class="n">6</span>Le modèle devient un outil de l'agent</h2>
 <label class="etape"><input type="checkbox"><span>Activer detecter_anomalies dans le serveur MCP</span></label>
 <div class="bloc"><pre><code>kubectl -n agent-ia set env deploy/mcp-k8s ANOMALIES_URL=http://anomalies.agent-ia.svc:8080
 kubectl -n agent-ia rollout status deploy/mcp-k8s</code></pre></div>
@@ -260,7 +531,7 @@ et signale tout autre pod au comportement inhabituel.</code></pre></div>
 <details class="reponse"><summary>Réponse</summary><p>Les pannes enregistrées ne contiennent pas de réponse pour <code>detecter_anomalies</code>, et l'outil n'est pas proposé pendant l'examen. Il faut enregistrer sa réponse dans <code>pannes.yaml</code> et ajouter une panne où elle est utile. Règle générale : un nouvel outil arrive avec ses questions d'examen.</p></details>
 <p>Les quatre jours se rejoignent dans un seul agent : l'alerte (TP1), les outils (TP2), les connaissances de l'équipe (TP3), un modèle entraîné et une configuration choisie sur preuves (TP4).</p>
 
-<h2 id="s6"><span class="n">6</span>Et Kubeflow ?</h2>
+<h2 id="s7"><span class="n">7</span>Et Kubeflow ?</h2>
 <p><b>Kubeflow</b> est une plateforme ML complète sur Kubernetes : pipelines (Kubeflow Pipelines, qui s'appuie historiquement sur Argo Workflows), notebooks, réglage d'hyperparamètres (Katib), entraînement distribué, service de modèles (KServe). Elle répond aux besoins d'une équipe data science entière, au prix d'une installation lourde. On ne l'installe pas sur les clusters du TP ; le formateur peut en faire une démonstration.</p>
 <table>
 <tr><th>Besoin</th><th>Dans ce TP</th><th>Avec Kubeflow</th></tr>
@@ -271,7 +542,7 @@ et signale tout autre pod au comportement inhabituel.</code></pre></div>
 <tr><td>Notebooks, Katib, entraînement distribué</td><td>—</td><td>Inclus</td></tr>
 </table>
 
-<h2 id="s7"><span class="n">7</span>Défis, dépannage, à rendre</h2>
+<h2 id="s8"><span class="n">8</span>Défis, dépannage, à rendre</h2>
 <ol>
 <li><b>Déclencher sur Git.</b> Avec Argo Events (ou un pipeline GitLab qui appelle <code>argo submit</code>), lancez <code>evaluation-agent</code> à chaque modification de <code>variantes/</code>.</li>
 <li><b>Votre panne dans l'examen.</b> Prenez un incident réel que l'agent a raté, ajoutez-le à <code>tp2/evaluation/pannes.yaml</code>, reconstruisez l'image et relancez. L'empreinte de l'examen change : les anciennes notes ne sont plus comparables.</li>
@@ -280,16 +551,20 @@ et signale tout autre pod au comportement inhabituel.</code></pre></div>
 </ol>
 <table>
 <tr><th>Symptôme</th><th>Correction</th></tr>
+<tr><td>« NumPy was built with baseline optimizations: (X86_V2) »</td><td>Processeur virtuel trop ancien : type <code>host</code> dans Proxmox, puis éteindre et rallumer la VM (partie 1)</td></tr>
+<tr><td>Console, page Intégrations : « Name or service not known »</td><td>La console ouverte est celle d'un autre cluster, ou le service n'est pas déployé (<code>kubectl -n agent-ia get svc anomalies</code>)</td></tr>
+<tr><td>MLflow : page vide, « Send your first trace »</td><td>Vous êtes en mode « GenAI » : cliquez sur <b>Model training</b> en haut à gauche</td></tr>
+<tr><td>Un <code>sed</code> a produit <code>registry…//agent-ia-mlops</code></td><td>Variable vide : refaites les <code>export</code> dans ce terminal</td></tr>
 <tr><td>« workflowtaskresults.argoproj.io is forbidden »</td><td>Workflow lancé sans <code>serviceAccountName: argo-workflow</code>, ou hors du namespace <code>mlops</code></td></tr>
-<tr><td>Étapes en <code>ImagePullBackOff</code></td><td>Secret <code>harbor</code> absent du namespace <code>mlops</code> (étape 2), ou tag jamais poussé</td></tr>
+<tr><td>Étapes en <code>ImagePullBackOff</code></td><td>Secret <code>harbor</code> absent du namespace <code>mlops</code> (partie 3), ou tag jamais poussé</td></tr>
 <tr><td>Étape <code>evaluer</code> : « Invalid Host header » ou connexion refusée vers MLflow</td><td>VM outils injoignable depuis le cluster, ou adresse absente de <code>MLFLOW_SERVER_ALLOWED_HOSTS</code> (voir <code>vm-outils/README.md</code>)</td></tr>
-<tr><td>Étape <code>evaluer</code> : « aucun essai n'a abouti »</td><td>Le modèle ne répond pas : clé absente (Secret <code>llm-cle</code>, étape 2), modèle inconnu du moteur, ou Ollama arrêté. Ce n'est pas compté comme une note</td></tr>
-<tr><td>Étape <code>evaluer</code> : <code>KeyError: 'RAG_DSN'</code></td><td>Le RAG est allumé mais le Secret <code>rag-dsn</code> n'est pas dans <code>mlops</code> (étape 2)</td></tr>
+<tr><td>Étape <code>evaluer</code> : « aucun essai n'a abouti »</td><td>Le modèle ne répond pas : clé absente (Secret <code>llm-cle</code>, partie 3), modèle inconnu du moteur, ou Ollama arrêté. Ce n'est pas compté comme une note</td></tr>
+<tr><td>Étape <code>evaluer</code> : <code>KeyError: 'RAG_DSN'</code></td><td>Le RAG est allumé mais le Secret <code>rag-dsn</code> n'est pas dans <code>mlops</code> (partie 3)</td></tr>
 <tr><td>Page MLOps : « renseignez… votre expérience »</td><td>Page Intégrations, carte MLflow : adresse et expérience <code>tp4-&lt;candidat&gt;</code></td></tr>
 <tr><td>Page MLOps : aucune variante</td><td>ConfigMap <code>variantes-prompt</code> absente, ou <code>00-mlops.yaml</code> pas réappliqué (droit de lecture de la console)</td></tr>
 <tr><td>Étapes <code>evaluer</code> ou <code>choisir</code> : 403 sur <code>configurationagents</code></td><td>Role <code>promouvoir-configuration</code> absent (<code>00-mlops.yaml</code>), ou TP1 partie 9 non faite</td></tr>
 <tr><td>« seulement N lignes : laisser tourner Prometheus plus longtemps »</td><td>Trop peu d'historique : réduire <code>-p heures=</code> n'aide pas ; attendre, ou garder les applications de <code>demo</code> en marche</td></tr>
-<tr><td>Service anomalies toujours en 503</td><td>L'étape <code>recharger</code> a échoué : <code>curl -X POST localhost:8090/recharger</code></td></tr>
+<tr><td>Service anomalies en 503 <b>après</b> un entraînement réussi</td><td>L'étape <code>recharger</code> a échoué : <code>curl -X POST localhost:8090/recharger</code></td></tr>
 </table>
 <h3>À rendre</h3>
 <ul>

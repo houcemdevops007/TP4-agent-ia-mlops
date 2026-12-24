@@ -1,0 +1,32 @@
+# Un premier pipeline : préparer, puis deux tests EN MÊME TEMPS, puis conclure.
+#   argo submit -n mlops exemples/premier-workflow.yaml --watch
+#   argo submit -n mlops exemples/premier-workflow.yaml -p casser=oui --watch     # pour voir un échec
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: premier-                 # Argo ajoute une fin aléatoire : premier-x7k2p
+spec:
+  serviceAccountName: argo-workflow      # le compte qui a le droit d'exécuter des étapes
+  entrypoint: principal                  # le template par lequel on commence
+  arguments:
+    parameters:
+      - {name: casser, value: "non"}     # se change au lancement avec -p casser=oui
+  templates:
+    - name: principal
+      steps:
+        - - {name: preparer, template: dire, arguments: {parameters: [{name: texte, value: "je prépare"}]}}
+        - - {name: test-a, template: dire, arguments: {parameters: [{name: texte, value: "test A réussi"}]}}   # un seul « - » de plus :
+          - {name: test-b, template: tester}                                                                    # même groupe, donc en parallèle
+        - - {name: conclure, template: dire, arguments: {parameters: [{name: texte, value: "tout est bon"}]}}
+
+    - name: dire                         # un template = un modèle d'étape, réutilisable
+      inputs: {parameters: [{name: texte}]}
+      container:
+        image: busybox:1.36
+        command: [echo, "{{inputs.parameters.texte}}"]
+
+    - name: tester
+      container:
+        image: busybox:1.36
+        command: [sh, -c]
+        args: ['if [ "{{workflow.parameters.casser}}" = oui ]; then echo "ERREUR : test B en échec"; exit 1; fi; echo "test B réussi"']

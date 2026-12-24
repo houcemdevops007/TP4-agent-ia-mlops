@@ -23,6 +23,7 @@ C'est toujours le même agent, `agent-ia`. Deux pipelines Argo Workflows travail
 | Dossier | Contenu |
 |---|---|
 | `mlops/` | Étapes des pipelines : examiner une configuration, choisir la meilleure, entraîner et servir le détecteur d'anomalies |
+| `exemples/` | Prise en main : un premier workflow Argo, un premier run MLflow |
 | `workflows/` | WorkflowTemplates Argo `evaluation-agent` et `anomalies`, réentraînement chaque nuit |
 | `variantes/` | Consignes à essayer, une par fichier |
 | `manifests/` | Namespace `mlops` et droits, valeurs Helm d'Argo, service d'anomalies, applications à casser (`scenarios/`) |
