@@ -320,7 +320,7 @@ argo cron list -n mlops                       # anomalies-nuit</code></pre></div
 <p>La page <b>MLOps</b> est dans la console du TP1 (dépôt <a href="https://github.com/houcemdevops007/TP1-agent-k8s-incidents" target="_blank" rel="noopener">TP1-agent-k8s-incidents</a>). Si votre console est plus ancienne, reconstruisez-la avec un nouveau tag :</p>
 <div class="bloc"><pre><code>cd ~/TP1-agent-k8s-incidents && git pull
 export IMAGE_CONSOLE=registry.efi-academy.com/$CANDIDAT/agent-ia-console:3.1
-docker build -f console/Dockerfile -t $IMAGE_CONSOLE . && docker push $IMAGE_CONSOLE
+docker build --platform linux/amd64 -f console/Dockerfile -t $IMAGE_CONSOLE . && docker push $IMAGE_CONSOLE
 kubectl -n agent-ia set image deploy/agent-ia-console console=$IMAGE_CONSOLE operateur=$IMAGE_CONSOLE
 cd ~/TP4-agent-ia-mlops</code></pre></div>
 <p>Puis page <b>Intégrations</b>, carte <b>MLflow</b> : l'adresse <code>http://IP_VM_OUTILS:5000</code> et votre expérience <code>tp4-&lt;candidat&gt;</code>. La carte Argo a déjà la bonne adresse.</p>
