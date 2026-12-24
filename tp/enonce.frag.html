@@ -6,7 +6,7 @@
 </div></header>
 
 <nav class="sommaire" aria-label="Sommaire"><div class="page">
-<a href="https://github.com/houcemdevops007/TP3-agent-ia-Rag" target="_blank" rel="noopener">↖ TP3</a><a href="#s0">0 · MLOps</a><a href="#s1">1 · Argo</a><a href="#s2">2 · MLflow</a><a href="#s3">3 · Préparer</a><a href="#s3-console">Mise à jour console</a><a href="#s4">4 · L'examen</a><a href="#s5">5 · Anomalies</a><a href="#s6">6 · Outil MCP</a><a href="#s7">7 · Kubeflow</a><a href="#s8">8 · Défis</a>
+<a href="https://github.com/houcemdevops007/TP3-agent-ia-Rag" target="_blank" rel="noopener">↖ TP3</a><a href="#s0">0 · MLOps</a><a href="#s1">1 · Argo</a><a href="#s2">2 · MLflow</a><a href="#s3">3 · Préparer</a><a href="#s3-console">Mise à jour console et agent</a><a href="#s4">4 · L'examen</a><a href="#s5">5 · Anomalies</a><a href="#s6">6 · Outil MCP</a><a href="#s7">7 · Kubeflow</a><a href="#s8">8 · Défis</a>
 <span class="avancement" id="avancement">0 étape faite</span>
 </div></nav>
 
@@ -311,6 +311,7 @@ kubectl -n agent-ia get secret agent-ia-secrets -o jsonpath='{.data.llm_cle}' | 
 <label class="etape"><input type="checkbox"><span>Construire l'image, sur la machine qui a Docker</span></label>
 <div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0
 docker build --platform linux/amd64 -t $IMAGE_MLOPS . && docker push $IMAGE_MLOPS</code></pre></div>
+<div class="note"><b>Cette image ne se déploie pas comme un agent.</b> Votre agent est déjà en service depuis le TP1. <code>agent-ia-mlops</code> sert à deux choses : Argo la démarre dans des pods temporaires pendant un pipeline (étape suivante), et le service d'anomalies l'utilise (partie 5). Pour mettre à jour l'agent lui-même, voyez <a href="#s3-agent">Mettre à jour l'agent</a>.</div>
 <label class="etape"><input type="checkbox"><span>Installer les WorkflowTemplates, sur la machine reliée au cluster</span></label>
 <div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0      # à redéfinir dans ce terminal
 for f in workflows/*.yaml; do sed "s#IMAGE_MLOPS#$IMAGE_MLOPS#" $f | kubectl apply -f -; done
@@ -369,6 +370,30 @@ cd ~/TP4-agent-ia-mlops</code></pre></div>
 <div class="question"><b>Question.</b> Pourquoi <code>kubectl set image</code>, plutôt que supprimer et recréer le Deployment ?</div>
 <details class="reponse"><summary>Réponse</summary><p>Kubernetes crée une nouvelle révision et garde l'ancienne : <code>rollout undo</code> revient en arrière en une commande. C'est exactement l'action <code>revenir_version_precedente</code> que votre agent propose quand une image est introuvable.</p></details>
 
+<h3 id="s3-agent">Mettre à jour l'agent</h3>
+<p>Facultatif : seulement si le code de l'agent a changé depuis que vous l'avez construit. Il vient aussi du dépôt du TP1, mais c'est une <b>autre image</b> que celle de la console.</p>
+<label class="etape"><input type="checkbox"><span>Reconstruire et redéployer agent-ia</span></label>
+<div class="bloc"><pre><code># quelle image tourne en ce moment ?
+kubectl -n agent-ia get deploy agent-ia -o jsonpath='{.spec.template.spec.containers[*].image}'; echo
+
+# sur la machine qui a Docker
+export CANDIDAT=candidat20                       # le vôtre
+cd ~/TP1-agent-k8s-incidents && git pull
+export IMAGE=registry.efi-academy.com/$CANDIDAT/agent-ia:4.0      # un tag jamais utilisé
+docker build --platform linux/amd64 -t $IMAGE agent/
+docker push $IMAGE
+
+# sur la machine reliée au cluster
+export CANDIDAT=candidat20                       # à redéfinir dans ce terminal
+export IMAGE=registry.efi-academy.com/$CANDIDAT/agent-ia:4.0      # la même
+kubectl -n agent-ia set image deploy/agent-ia agent=$IMAGE
+kubectl -n agent-ia rollout status deploy/agent-ia</code></pre></div>
+<table>
+<tr><th>Image</th><th>Dépôt</th><th>Où elle tourne</th></tr>
+<tr><td><code>agent-ia</code></td><td>TP1, dossier <code>agent/</code></td><td>Deployment <code>agent-ia</code>, namespace <code>agent-ia</code></td></tr>
+<tr><td><code>agent-ia-console</code></td><td>TP1, <code>console/Dockerfile</code></td><td>Deployment <code>agent-ia-console</code>, namespace <code>agent-ia</code></td></tr>
+<tr><td><code>agent-ia-mlops</code></td><td>TP4</td><td>Pods temporaires dans <code>mlops</code>, et Deployment <code>anomalies</code></td></tr>
+</table>
 <label class="etape"><input type="checkbox"><span>Relier la console à MLflow</span></label>
 <p>Page <b>Intégrations</b>, carte <b>MLflow</b> : l'adresse <code>http://IP_VM_OUTILS:5000</code> et votre expérience <code>tp4-&lt;candidat&gt;</code>. La carte Argo a déjà la bonne adresse.</p>
 <p>Ce nom doit être celui qu'utilise le pipeline. S'ils sont différents, l'examen réussit mais le tableau reste vide. La nouvelle console vous dit alors où chercher :</p>
