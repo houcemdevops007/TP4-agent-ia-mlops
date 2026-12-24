@@ -375,6 +375,30 @@ cd ~/TP4-agent-ia-mlops</code></pre></div>
 <figure class="schema"><a href="assets/console-ailleurs.png" target="_blank" rel="noopener"><img src="assets/console-ailleurs.png" alt="Panneau Résultats vide, avec le message : des examens existent dans tp4-anonyme" width="1104" height="163" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Ici, le pipeline ne connaît pas le nom du candidat : il a tout rangé dans <code>tp4-anonyme</code>. La correction est dans le dépannage, partie 8.</figcaption></figure>
 
 <h2 id="s4"><span class="n">4</span>Pipeline LLMOps : l'examen de l'agent</h2>
+<h3 id="s4-image">Le pipeline en une image</h3>
+<figure class="schema"><a href="assets/affiche-pipeline-llmops.webp" target="_blank" rel="noopener" title="Ouvrir en grand"><img src="assets/affiche-pipeline-llmops.webp" alt="Affiche du pipeline LLMOps : le YAML à gauche, les quatre étapes au centre (matrice, évaluations en parallèle, choisir, décision humaine), l'explication de chaque bloc à droite" width="1536" height="1024" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez pour agrandir. À gauche le YAML, au centre ce qui se passe, à droite le rôle de chaque bloc numéroté.</figcaption></figure>
+<p>Lisez d'abord le <b>centre</b>, de haut en bas :</p>
+<table>
+<tr><th style="min-width:7.2em">Étape</th><th>Ce qui se passe</th><th>Ce qui en sort</th></tr>
+<tr><td><b>1. Matrice</b></td><td>Un petit script Python dresse la liste des configurations à tester. Il ajoute toujours celle <b>en service</b>, pour avoir une note à battre</td><td>1 en service + 1 modèle × 3 consignes = <b>4 lignes</b> en JSON</td></tr>
+<tr><td><b>2. Évaluations</b></td><td>Argo crée un pod par ligne. Chaque pod fait passer les 12 pannes au vrai agent. <b>Deux pods à la fois</b>, car Ollama est partagé ; les autres attendent</td><td>Un <code>resultat.json</code> par configuration, et un run dans MLflow</td></tr>
+<tr><td><b>3. Choisir</b></td><td>Un pod relit les notes dans MLflow, les classe et vérifie les conditions</td><td><code>decision.json</code> : la meilleure, et ce qui bloque les autres</td></tr>
+<tr><td><b>4. Décision</b></td><td>Rien ne change tout seul : un humain met en service, ou non</td><td>La <code>ConfigurationAgent</code> modifiée</td></tr>
+</table>
+<p>Puis reliez les <b>numéros de droite</b> au fichier <code>workflows/evaluation-agent.yaml</code>. Trois lignes font presque tout le travail :</p>
+<table>
+<tr><th>Ligne du YAML</th><th>En clair</th></tr>
+<tr><td><code>withParam: "{{steps.matrice.outputs.result}}"</code></td><td>« Pour chaque ligne de la liste, lance une étape. » C'est une boucle : 4 lignes, 4 évaluations</td></tr>
+<tr><td><code>{{item.modele}}</code>, <code>{{item.variante}}</code></td><td>Les valeurs de la ligne en cours, passées au pod</td></tr>
+<tr><td><code>continueOn: {failed: true}</code></td><td>Un examen raté n'arrête pas les autres</td></tr>
+</table>
+<div class="note"><b>Quatre détails à lire autrement sur l'image.</b>
+<ul>
+<li><b>La décision humaine se prend dans notre console, page MLOps</b>, avec le bouton <b>Mettre en service</b>. L'interface d'Argo n'a pas de boutons « Promouvoir » et « Rejeter » : elle sert à lancer et à suivre.</li>
+<li><b>Dépasser le seuil de 80 ne suffit pas.</b> Il faut aussi faire mieux que la configuration en service, sans action bloquée par les garde-fous. Le détail est plus bas, à l'étape « Mettre en service ».</li>
+<li><b>Le nettoyage après 24 h</b> supprime le workflow et ses pods. Les notes et les réponses restent dans MLflow.</li>
+<li>Le YAML est raccourci, ses numéros de ligne sont indicatifs, et le contenu de <code>decision.json</code> est un exemple simplifié. La référence reste le fichier du dépôt.</li>
+</ul></div>
 <label class="etape"><input type="checkbox"><span>Lire le WorkflowTemplate</span></label>
 <p>Dans <code>workflows/evaluation-agent.yaml</code>, repérez :</p>
 <table>
@@ -457,10 +481,35 @@ argo submit -n mlops --from workflowtemplate/evaluation-agent -p promouvoir=oui 
 <tr><td><code>redemarrages_30m</code></td><td>redémarrages sur les 30 dernières minutes</td></tr>
 </table>
 <p>Le même fichier <code>mlops/caracteristiques.py</code> sert à l'entraînement et au service : le modèle voit en production exactement ce qu'il a vu à l'entraînement.</p>
-<h3>Vue d'ensemble</h3>
-<p>Trois morceaux, à installer dans cet ordre :</p>
+<h3 id="s5-image">Le pipeline en une image</h3>
+<figure class="schema"><a href="assets/affiche-pipeline-anomalies.webp" target="_blank" rel="noopener" title="Ouvrir en grand"><img src="assets/affiche-pipeline-anomalies.webp" alt="Affiche du pipeline d'anomalies : Prometheus, entraînement, MLflow, rechargement du service ; le YAML du WorkflowTemplate et du CronWorkflow expliqués ligne par ligne" width="1536" height="1024" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez pour agrandir. Le bloc 1 montre le trajet complet, les blocs 3 et 4 expliquent le YAML.</figcaption></figure>
+<p>Suivez la ligne <b>« Flux global »</b>, en bas de l'image :</p>
 <table>
-<tr><th>Ordre</th><th>Quoi</th><th>Où il tourne</th></tr>
+<tr><th style="min-width:7.2em">Moment</th><th>Ce qui se passe</th><th>Où le voir</th></tr>
+<tr><td><b>2 h 30</b></td><td>Le <code>CronWorkflow</code> <code>anomalies-nuit</code> se réveille et lance la recette <code>anomalies</code>. C'est le <code>cron</code> de Linux, version Kubernetes</td><td>Argo → Cron Workflows</td></tr>
+<tr><td><b>Entraîner</b></td><td>Un pod lit 6 heures de métriques dans Prometheus, apprend ce qui est habituel, puis range le modèle dans MLflow avec l'alias <code>champion</code></td><td>MLflow → Model registry</td></tr>
+<tr><td><b>Recharger</b></td><td>Un pod <code>curl</code> prévient le service : « un nouveau modèle est prêt ». Le service le charge <b>sans redémarrer</b></td><td><code>/sante</code> : le numéro de version augmente</td></tr>
+<tr><td><b>Dans la journée</b></td><td>L'agent demande au service si un pod est inhabituel (partie 6)</td><td>Console → Intégrations → Score des pods</td></tr>
+</table>
+<p>Les lignes du YAML à retenir :</p>
+<table>
+<tr><th>Ligne</th><th>En clair</th></tr>
+<tr><td><code>dag</code> et <code>depends: entrainer.Succeeded</code></td><td>L'ordre des tâches : on ne recharge que si l'entraînement a réussi. Sinon le service garde l'ancien modèle</td></tr>
+<tr><td><code>contamination: "0.05"</code></td><td>On suppose qu'environ 5 % des mesures sont inhabituelles. Plus grand : plus de pods signalés, et plus de fausses alertes</td></tr>
+<tr><td><code>concurrencyPolicy: Replace</code></td><td>Si l'exécution d'hier tourne encore, elle est arrêtée et remplacée</td></tr>
+<tr><td><code>workflowTemplateRef</code></td><td>Le planificateur ne recopie pas la recette, il la désigne par son nom</td></tr>
+</table>
+<div class="note"><b>Quatre détails à lire autrement sur l'image.</b>
+<ul>
+<li><b>Le port est <code>8080</code></b> partout : <code>http://anomalies.agent-ia.svc:8080/recharger</code>. Il est mal imprimé à deux endroits.</li>
+<li><b>Il n'y a pas de <code>f1</code> ni de <code>precision</code>.</b> Ces notes demandent des exemples étiquetés « normal » ou « anormal », et Isolation Forest apprend sans étiquettes. Notre run contient <code>lignes</code>, <code>pods</code>, <code>part_anomalies</code> et les moyennes.</li>
+<li><b>Trois mesures seulement</b> : mémoire, CPU et redémarrages. Ni latence, ni erreurs.</li>
+<li><b>Pas de <code>model.pkl</code></b> : le modèle est au format skops, plus sûr (étape 5.5). Le terminal du bloc 6 est une illustration, vos noms et vos dates seront différents.</li>
+</ul></div>
+<h3>Les trois morceaux à installer</h3>
+<p>Dans cet ordre :</p>
+<table>
+<tr><th style="min-width:4.5em">Ordre</th><th>Quoi</th><th>Où il tourne</th></tr>
 <tr><td>1</td><td><b>Le service</b> <code>anomalies</code> : il répond « ce pod est-il normal ? ». Au départ, il n'a pas de modèle</td><td>Deployment dans <code>agent-ia</code></td></tr>
 <tr><td>2</td><td><b>L'entraînement</b> : la recette Argo <code>anomalies</code> lit les métriques, crée le modèle et le range dans MLflow</td><td>Pods dans <code>mlops</code></td></tr>
 <tr><td>3</td><td><b>Le rechargement</b> : la dernière étape dit au service de prendre le nouveau modèle</td><td>La même recette</td></tr>
