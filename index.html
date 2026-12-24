@@ -373,7 +373,8 @@ kubectl -n mlops create secret generic langfuse --from-literal=LANGFUSE_HOST=$LA
   --from-literal=LANGFUSE_PUBLIC_KEY=$LANGFUSE_PUBLIC_KEY --from-literal=LANGFUSE_SECRET_KEY=$LANGFUSE_SECRET_KEY
 # seulement si votre agent utilise un moteur avec clé (OpenAI, Bedrock…) : la clé saisie dans la console, copiée sans s'afficher
 kubectl -n agent-ia get secret agent-ia-secrets -o jsonpath='{.data.llm_cle}' | base64 -d \
-  | kubectl -n mlops create secret generic llm-cle --from-file=LLM_CLE_API=/dev/stdin</code></pre></div>
+  | kubectl -n mlops create secret generic llm-cle --from-file=LLM_CLE_API=/dev/stdin --dry-run=client -o yaml \
+  | kubectl apply -f -          # à refaire si vous changez de moteur ou de clé dans la console</code></pre></div>
 <p>Le <code>RAG_DSN</code> pointe sur <code>pgvector.agent-ia.svc</code> : il reste valable depuis <code>mlops</code>.</p>
 <label class="etape"><input type="checkbox"><span>Les variantes de prompt</span></label>
 <p>Une variante est un fichier de consignes d'équipe, celles que vous tapez dans la page « Agent et prompt ». Trois sont fournies : <code>base</code> (aucune consigne), <code>doubler-memoire</code>, <code>prudent</code>. Ajoutez la vôtre dans <code>variantes/</code>.</p>
@@ -585,6 +586,7 @@ et signale tout autre pod au comportement inhabituel.</code></pre></div>
 <tr><td>Étape <code>evaluer</code> : <code>KeyError: 'RAG_DSN'</code></td><td>Le RAG est allumé mais le Secret <code>rag-dsn</code> n'est pas dans <code>mlops</code> (partie 3)</td></tr>
 <tr><td>Page MLOps : « renseignez… votre expérience »</td><td>Page Intégrations, carte MLflow : adresse et expérience <code>tp4-&lt;candidat&gt;</code></td></tr>
 <tr><td>Pipeline terminé, mais « Aucun examen terminé » dans la console</td><td>Le pipeline et la console ne regardent pas la même expérience MLflow. Le nom du pipeline : <code>kubectl -n mlops get cm mlops-config -o jsonpath='{.data.CANDIDAT}'</code>. S'il est vide, les notes sont dans <code>tp4-anonyme</code> : <code>kubectl -n mlops patch configmap mlops-config --type merge -p '{"data":{"CANDIDAT":"&lt;votre nom&gt;"}}'</code>. La carte MLflow de la console doit dire <code>tp4-&lt;votre nom&gt;</code></td></tr>
+<tr><td>Toutes les étapes <code>evaluer</code> échouent en moins d'une minute, avec <code>401</code> dans les logs</td><td>Vous avez changé de moteur (OpenAI, Bedrock…) dans la console : l'agent a la clé, pas le namespace <code>mlops</code>. Recopiez-la dans le Secret <code>llm-cle</code> (partie 3), et gardez « Celui de l'agent » dans la liste des modèles</td></tr>
 <tr><td>Page MLOps : aucune variante</td><td>ConfigMap <code>variantes-prompt</code> absente, ou <code>00-mlops.yaml</code> pas réappliqué (droit de lecture de la console)</td></tr>
 <tr><td>Étapes <code>evaluer</code> ou <code>choisir</code> : 403 sur <code>configurationagents</code></td><td>Role <code>promouvoir-configuration</code> absent (<code>00-mlops.yaml</code>), ou TP1 partie 9 non faite</td></tr>
 <tr><td>« seulement N lignes : laisser tourner Prometheus plus longtemps »</td><td>Trop peu d'historique : réduire <code>-p heures=</code> n'aide pas ; attendre, ou garder les applications de <code>demo</code> en marche</td></tr>
