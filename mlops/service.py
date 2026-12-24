@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException
 
 from mlops import caracteristiques, reglages
 
-_etat = {"modele": None, "version": None, "erreur": None}
+_etat = {"modele": None, "version": None, "erreur": "chargement du modèle en cours"}
 _verrou = threading.Lock()
 
 
@@ -29,7 +29,8 @@ def charger() -> None:
 
 @asynccontextmanager
 async def cycle_de_vie(_app):
-    charger()
+    # en arrière-plan : si MLflow est injoignable, l'attente dure plusieurs minutes et le port ne s'ouvrirait pas (sonde en échec)
+    threading.Thread(target=charger, daemon=True).start()
     yield
 
 

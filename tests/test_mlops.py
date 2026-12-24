@@ -1,5 +1,7 @@
 """Pipeline MLOps testé avec un vrai MLflow (base SQLite locale) et le vrai code de l'agent ; cluster, Prometheus et modèle simulés."""
 import pathlib
+import threading
+import time
 import json
 import random
 
@@ -134,12 +136,27 @@ def test_anomalies_entrainement_et_service(monkeypatch):
         {"pod": "web-1", "memoire_ratio": 0.4, "cpu_coeurs": 0.03, "redemarrages_30m": 0.0},
         {"pod": "lots-1", "memoire_ratio": 0.98, "cpu_coeurs": 0.5, "redemarrages_30m": 5.0}])
     with TestClient(service.app) as client:
+        fin = time.time() + 60                                    # le modèle se charge en arrière-plan
+        while client.get("/sante").json()["version"] is None and time.time() < fin:
+            time.sleep(0.2)
         assert client.get("/sante").json()["version"] == r["version"]
         score = client.get("/score", params={"namespace": "demo"}).json()
         assert score["pods"][0]["pod"] == "lots-1" and score["pods"][0]["anomalie"] is True
         assert score["pods"][1]["anomalie"] is False
         r2 = anomalies.entrainer(historique_simule())
         assert client.post("/recharger").json()["version"] == r2["version"] != r["version"]
+
+
+def test_sante_repond_meme_si_mlflow_ne_repond_pas(monkeypatch):
+    """Le chargement bloquait le démarrage : port fermé, sonde en échec, et aucun message pour comprendre."""
+    libre = threading.Event()
+    monkeypatch.setattr(service, "charger", lambda: libre.wait(30))
+    monkeypatch.setattr(service, "_etat", {"modele": None, "version": None, "erreur": "chargement du modèle en cours"})
+    try:
+        with TestClient(service.app) as client:
+            assert client.get("/sante").json()["ok"] and client.get("/score", params={"namespace": "demo"}).status_code == 503
+    finally:
+        libre.set()
 
 
 def test_trop_peu_de_donnees():
