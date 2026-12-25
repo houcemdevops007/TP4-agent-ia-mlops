@@ -10,6 +10,7 @@ recherche:   # question d'un ingénieur → document qui doit sortir en premier
   - {question: "Liveness probe failed, le conteneur redémarre sans arrêt", attendu: rb-06-liveness-redemarrages.md}
   - {question: "unbound immediate PersistentVolumeClaims", attendu: rb-07-pvc-pending.md}
   - {question: "Temporary failure in name resolution dans plusieurs applications", attendu: rb-08-dns.md}
+  - {question: "le service ne répond plus mais les pods sont prêts, sélecteur différent des labels", attendu: rb-09-service-injoignable.md}
   - {question: "de combien augmenter la limite mémoire après un OOM ?", attendu: rb-02-oomkilled.md}
   - {question: "faut-il redémarrer les pods quand l'image n'existe pas ?", attendu: pm-2026-10-mise-a-jour-web.md}
 

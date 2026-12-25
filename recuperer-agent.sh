@@ -11,6 +11,7 @@ for f in "$TP1/agent/app/enquete.py" "$TP1/agent/requirements.txt" "$TP2/serveur
 done
 copier() { mkdir -p "$2"; cp "$1"/*.* "$2"/; echo "  $1 → $2"; }
 copier "$TP1/agent/app" tp1/app
+[ -d "$TP1/agent/app/optim" ] && copier "$TP1/agent/app/optim" tp1/app/optim      # les optimisations du TP7
 cp "$TP1/agent/requirements.txt" tp1/requirements.txt
 copier "$TP2/serveur" tp2/serveur
 copier "$TP2/evaluation" tp2/evaluation
